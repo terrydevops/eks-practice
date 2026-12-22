@@ -79,3 +79,24 @@ Validated end-to-end on the shared non-prod cluster `eks-practice-nonprod`
 Still to fill: per-addon Application files under `addons/` (platform layer is
 empty), namespace ResourceQuota/NetworkPolicy isolation, OPA/conftest gates,
 CI per-layer pipelines, and the prod cluster. v1 (repo root) is destroyed.
+
+## CI security checks
+
+GitHub Actions (`.github/workflows/ci.yml`) runs these on every pull request and on
+`main`, without cloud credentials. Same command locally: `scripts/security.sh [check...]`
+(needs Docker).
+
+| Check | Stops |
+| --- | --- |
+| `secrets` | credentials in the git history (gitleaks) |
+| `config` | HIGH/CRITICAL misconfiguration in Terraform, manifests, charts (Trivy) |
+| `manifests` | manifests that do not match their schema or break our Kyverno policies |
+| `pins` | images without a digest, actions without a SHA, floating chart versions, missing lock files, expired exceptions |
+| `terraform` | bad formatting, invalid config, providers that are not in the lock file |
+
+Each check also runs fixtures from `tests/security/` that must be rejected. Accepted
+Trivy findings go in `.trivyignore.yaml` with a reason and an expiry date of at most
+90 days.
+
+CI only reports. To enforce it, add a ruleset on `main` in the GitHub settings: pull
+request required, all five checks required, no force push.

@@ -1,0 +1,14 @@
+# expect: require-labels
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad
+  namespace: bad-app
+  labels: { app: bad }
+spec:
+  containers:
+    - name: bad
+      image: docker.io/library/busybox:1.36
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { memory: 16Mi }

@@ -12,7 +12,7 @@ spec:
       sourceRef:
         kind: HelmRepository
         name: podinfo
-      version: '>=6.0.0'
+      version: 6.17.0
   install:
     createNamespace: true
   interval: 10m0s

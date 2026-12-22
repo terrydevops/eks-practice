@@ -1,0 +1,6 @@
+# expect: exception AWS-0001: expires more than
+misconfigurations:
+  - id: AWS-0001
+    paths: ["x.tf"]
+    statement: negative fixture
+    expired_at: 2099-01-01

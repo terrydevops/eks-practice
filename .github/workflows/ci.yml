@@ -1,0 +1,38 @@
+# Security checks on every pull request and on main. No cloud credentials, no
+# secrets: a pull request from a fork can run this safely.
+#
+# The checks see the committed files, i.e. with the __PLACEHOLDERS__ (see
+# .gitattributes). Same command locally: scripts/security.sh [check...]
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  security:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [secrets, config, manifests, pins, terraform]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the secret scan covers the full history
+          persist-credentials: false
+      - run: scripts/security.sh "$CHECK"
+        env:
+          CHECK: ${{ matrix.check }}

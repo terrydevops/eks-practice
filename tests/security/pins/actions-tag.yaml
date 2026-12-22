@@ -1,0 +1,5 @@
+# expect: action not pinned by commit SHA: actions/checkout@v4
+jobs:
+  x:
+    steps:
+      - uses: actions/checkout@v4
