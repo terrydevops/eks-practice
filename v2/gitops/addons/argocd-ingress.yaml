@@ -23,7 +23,7 @@ metadata:
     alb.ingress.kubernetes.io/backend-protocol: HTTPS
     alb.ingress.kubernetes.io/healthcheck-path: /healthz
     # Defense-in-depth: ALB only accepts this source IP (dynamic — update if it changes).
-    alb.ingress.kubernetes.io/inbound-cidrs: 3.105.138.255/32
+    alb.ingress.kubernetes.io/inbound-cidrs: __ADMIN_CIDR__
 spec:
   ingressClassName: alb
   rules:

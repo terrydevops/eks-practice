@@ -3,14 +3,28 @@
 # One-shot teardown of eks-practice-nonprod.
 #
 # `terraform destroy` alone LEAKS the resources that GitOps controllers create
-# outside TF state -- ALBs (from Ingress), EBS volumes (from PVC), Karpenter EC2
-# nodes -- and then VPC destroy fails on the leftover ENIs. So this script FIRST
-# deletes those via kubectl (while the controllers are still alive), THEN destroys
-# the AWS layers top-down (gitops -> cluster -> network).
+# outside TF state -- ALBs (from Ingress), their security groups, EBS volumes
+# (from PVC), Karpenter EC2 nodes -- and then the ACM cert (in use by the ALBs)
+# and the VPC destroy both fail. So this script:
+#   1. stops the ArgoCD controllers and every workload that mounts a PVC, then
+#      deletes Ingresses/PVCs/NodePools via kubectl (if the cluster is reachable)
+#      and stops if any EBS volume of the cluster is left,
+#   2. FORCE-deletes any load balancer the controller didn't remove (also catches
+#      orphans left by a previous failed run),
+#   3. destroys gitops + cluster layers,
+#   4. deletes the orphaned ALB security groups (only possible once the node SG
+#      that references them is gone with the cluster),
+#   5. destroys the network layer.
 #
-# Bootstrap (state bucket + DNS role) and the CI layer are KEPT, so `apply-all.sh`
-# can rebuild in one shot. Orphaned Route53 records (external-dns is upsert-only)
-# are left behind -- they cost nothing and get re-upserted on rebuild.
+# Safety: kubectl uses a throwaway kubeconfig for $CLUSTER (never your current
+# context); load balancers / security groups are matched by the controller's
+# cluster tag, not by name; a failed AWS query stops the run instead of being
+# read as "nothing left".
+#
+# Bootstrap (state bucket + DNS role), the CI layer, and the SSM parameters are
+# KEPT, so `apply-all.sh` can rebuild in one shot. Orphaned Route53 records
+# (external-dns is upsert-only) are left behind -- they cost nothing and get
+# re-upserted on rebuild.
 #
 # Usage:  AWS_PROFILE=k8s-sub ./destroy-all.sh
 ###
@@ -19,55 +33,204 @@ export AWS_PROFILE=${AWS_PROFILE:-k8s-sub}
 REGION=${REGION:-ap-southeast-2}
 cd "$(dirname "$0")"                     # v2/
 ENVDIR=envs/nonprod
+CLUSTER=eks-practice-nonprod
+CLUSTER_TAG=elbv2.k8s.aws/cluster        # set by the AWS Load Balancer Controller
 
-echo "This DESTROYS eks-practice-nonprod: gitops + cluster + network layers,"
-echo "and cleans the controller-managed ALBs / EBS volumes / Karpenter nodes."
-echo "KEPT: bootstrap (state bucket + DNS role) and the ci layer."
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+# ARNs of load balancers tagged as belonging to $CLUSTER. Non-zero on any failure.
+cluster_lbs() {
+  local arns arn owner
+  arns=$(aws elbv2 describe-load-balancers --region "$REGION" \
+          --query "LoadBalancers[].LoadBalancerArn" --output text) || return 1
+  for arn in $arns; do
+    if ! owner=$(aws elbv2 describe-tags --region "$REGION" --resource-arns "$arn" \
+          --query "TagDescriptions[0].Tags[?Key=='$CLUSTER_TAG'].Value" --output text 2>&1); then
+      case "$owner" in *LoadBalancerNotFound*) continue ;; esac # deleted meanwhile
+      echo "$owner" >&2; return 1
+    fi
+    if [ "$owner" = "$CLUSTER" ]; then echo "$arn"; fi
+  done
+}
+
+# IDs of security groups the controller created for $CLUSTER.
+cluster_sgs() {
+  aws ec2 describe-security-groups --region "$REGION" \
+    --filters "Name=tag:$CLUSTER_TAG,Values=$CLUSTER" \
+    --query "SecurityGroups[].GroupId" --output text
+}
+
+# Workloads / running pods that use a PVC (a mounted PVC cannot be deleted).
+# shellcheck disable=SC2016  # $pvc and $p are go-template variables, not shell
+PVC_OWNERS_TPL='{{range .items}}{{$pvc := false}}{{if .spec.volumeClaimTemplates}}{{$pvc = true}}{{end}}{{range .spec.template.spec.volumes}}{{if .persistentVolumeClaim}}{{$pvc = true}}{{end}}{{end}}{{if $pvc}}{{.metadata.namespace}} {{.kind}}/{{.metadata.name}}{{"\n"}}{{end}}{{end}}'
+# shellcheck disable=SC2016
+PVC_PODS_TPL='{{range .items}}{{$p := .}}{{range .spec.volumes}}{{if .persistentVolumeClaim}}{{$p.metadata.namespace}}/{{$p.metadata.name}}{{"\n"}}{{end}}{{end}}{{end}}'
+
+stop_pvc_workloads() {
+  local crd crds owners ns obj pods try
+  # The Prometheus Operator reverts a manual scale-down, so delete its CRs; their
+  # StatefulSets are then garbage-collected.
+  crds=$(kubectl get crd prometheuses.monitoring.coreos.com alertmanagers.monitoring.coreos.com \
+          --ignore-not-found -o name) || die "cannot list the Prometheus Operator CRDs"
+  for crd in $crds; do
+    kubectl delete "${crd#*/}" --all -A --timeout=120s || die "cannot delete ${crd#*/}"
+  done
+  for try in $(seq 1 24); do
+    pods=$(kubectl get pods -A --field-selector=status.phase!=Succeeded,status.phase!=Failed \
+            -o go-template="$PVC_PODS_TPL") || die "cannot list the pods that use a PVC"
+    [ -z "$pods" ] && { echo "   stopped."; return 0; }
+    [ "$try" = 24 ] && die "pods still using a PVC: $pods"
+    owners=$(kubectl get deployments,statefulsets -A -o go-template="$PVC_OWNERS_TPL") \
+      || die "cannot list the workloads that use a PVC"
+    while read -r ns obj; do
+      [ -n "$obj" ] || continue
+      kubectl -n "$ns" scale "$obj" --replicas=0 </dev/null || true # retried; may be gone already
+    done <<<"$owners"
+    sleep 5
+  done
+}
+
+# EBS volumes of $CLUSTER that still exist: those recorded from its PVs ($PV_VOLS)
+# plus those the EBS CSI driver tagged with the cluster name.
+PV_VOLS=""
+cluster_volumes() {
+  local tagged known=""
+  tagged=$(aws ec2 describe-volumes --region "$REGION" \
+    --filters "Name=tag:ebs.csi.aws.com/cluster,Values=true" "Name=tag-key,Values=kubernetes.io/cluster/$CLUSTER" \
+    --query "Volumes[].VolumeId" --output text) || return 1
+  if [ -n "$PV_VOLS" ]; then
+    # a filter (unlike --volume-ids) does not fail on volumes that are gone
+    known=$(aws ec2 describe-volumes --region "$REGION" \
+      --filters "Name=volume-id,Values=${PV_VOLS// /,}" \
+      --query "Volumes[].VolumeId" --output text) || return 1
+  fi
+  printf '%s\n%s\n' "$tagged" "$known" | tr -s ' \t' '\n' | sed '/^$/d' | sort -u
+}
+
+# require_no_volumes <tries>: poll every 5s, stop the script if any volume is left.
+require_no_volumes() {
+  local vols try
+  for try in $(seq 1 "$1"); do
+    vols=$(cluster_volumes) || die "cannot list EBS volumes; stopping before terraform destroy"
+    [ -z "$vols" ] && { echo "   no EBS volumes left."; return 0; }
+    [ "$try" = "$1" ] || sleep 5
+  done
+  die "EBS volumes of $CLUSTER still exist: $(echo "$vols" | tr '\n' ' ')
+Check their contents, delete them (aws ec2 delete-volume --region $REGION --volume-id <id>), then re-run."
+}
+
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text) \
+  || die "cannot authenticate to AWS with profile $AWS_PROFILE"
+
+echo "Target: cluster $CLUSTER, account $ACCOUNT, region $REGION"
+echo "This DESTROYS $CLUSTER: gitops + cluster + network layers,"
+echo "and cleans the controller-managed ALBs / security groups / EBS / nodes."
+echo "KEPT: bootstrap (state bucket + DNS role), the ci layer, and SSM parameters."
 read -rp "Type 'destroy' to continue: " ans
 [ "$ans" = "destroy" ] || { echo "aborted."; exit 1; }
 
-# 1) Clean controller-managed AWS resources while the cluster is still reachable.
-if kubectl cluster-info >/dev/null 2>&1; then
-  echo "== stopping ArgoCD auto-sync so it doesn't recreate what we delete =="
-  for app in $(kubectl get applications -n argocd -o name 2>/dev/null); do
-    kubectl -n argocd patch "$app" --type=json \
-      -p='[{"op":"remove","path":"/spec/syncPolicy/automated"}]' 2>/dev/null || true
+# 1) In-cluster cleanup (only if the cluster is still reachable). The private
+#    kubeconfig guarantees every kubectl call below hits $CLUSTER.
+KUBECONFIG=$(mktemp "${TMPDIR:-/tmp}/eks-practice-kubeconfig.XXXXXX")
+export KUBECONFIG
+trap 'rm -f "$KUBECONFIG"' EXIT
+cluster_exists=yes
+if ! err=$(aws eks describe-cluster --region "$REGION" --name "$CLUSTER" 2>&1 >/dev/null); then
+  case "$err" in
+    *ResourceNotFoundException*) cluster_exists=no ;;
+    *) die "cannot look up cluster $CLUSTER: $err" ;;
+  esac
+fi
+if [ "$cluster_exists" = yes ]; then
+  aws eks update-kubeconfig --region "$REGION" --name "$CLUSTER" --kubeconfig "$KUBECONFIG" >/dev/null \
+    || die "cannot create a kubeconfig for $CLUSTER"
+fi
+
+if [ "$cluster_exists" = yes ] && kubectl cluster-info >/dev/null 2>&1; then
+  # Stop the controllers instead of patching each Application: the ApplicationSet
+  # controller would restore syncPolicy.automated and selfHeal would then recreate
+  # the Ingresses (and their ALBs) we are about to delete.
+  echo "== stopping the ArgoCD controllers so they don't recreate what we delete =="
+  argo_sel='app.kubernetes.io/component in (application-controller,applicationset-controller)'
+  ctrls=$(kubectl get deployments,statefulsets -n argocd -l "$argo_sel" -o name) \
+    || die "cannot list the ArgoCD controllers"
+  for c in $ctrls; do
+    kubectl -n argocd scale "$c" --replicas=0 || die "cannot stop $c"
   done
+  for try in $(seq 1 24); do
+    pods=$(kubectl get pods -n argocd -l "$argo_sel" -o name) || die "cannot list the ArgoCD controller pods"
+    [ -z "$pods" ] && { echo "   stopped."; break; }
+    [ "$try" = 24 ] && die "ArgoCD controllers still running: $pods"
+    sleep 5
+  done
+  echo "   (to resume GitOps after an aborted run, scale them back to 1 replica)"
 
   echo "== deleting Ingresses (LB controller deletes the ALBs via finalizer) =="
-  kubectl delete ingress --all -A --ignore-not-found --timeout=180s || true
+  kubectl delete ingress --all -A --ignore-not-found --timeout=120s || true
 
-  # The wildcard ACM cert (cluster layer) is attached to these ALBs; ACM refuses
-  # to be destroyed while in use, so the cluster-layer destroy would fail. Block
-  # until every k8s-* ALB is actually gone before we get there.
-  echo "== waiting for all ALBs to be deleted (ACM cert is in use until then) =="
-  for i in $(seq 1 36); do
-    n=$(aws elbv2 describe-load-balancers --region "$REGION" \
-          --query "length(LoadBalancers[?starts_with(LoadBalancerName, 'k8s-')])" \
-          --output text 2>/dev/null || echo "?")
-    [ "$n" = "0" ] && { echo "   all ALBs gone."; break; }
-    echo "   $n ALB(s) still present, waiting... ($i/36)"; sleep 10
-  done
+  echo "== stopping the workloads that use a PVC =="
+  PV_VOLS=$(kubectl get pv -o jsonpath='{range .items[?(@.spec.csi.driver=="ebs.csi.aws.com")]}{.spec.csi.volumeHandle}{" "}{end}') \
+    || die "cannot list the persistent volumes"
+  PV_VOLS=${PV_VOLS% }
+  stop_pvc_workloads
 
+  # Before the NodePools: the CSI driver must still be running to delete volumes.
   echo "== deleting PVCs (EBS CSI deletes the volumes) =="
-  kubectl delete pvc --all -A --ignore-not-found --timeout=120s || true
+  kubectl delete pvc --all -A --ignore-not-found --timeout=120s || die "some PVCs could not be deleted"
+  require_no_volumes 36
 
   echo "== deleting Karpenter NodePools (drains any Karpenter nodes) =="
   kubectl delete nodepools.karpenter.sh --all --ignore-not-found --timeout=120s || true
 else
-  echo "== cluster not reachable; skipping in-cluster cleanup =="
+  echo "== cluster $CLUSTER gone or not reachable; skipping in-cluster cleanup =="
+  echo "== checking for EBS volumes left by $CLUSTER =="
+  require_no_volumes 1
 fi
 
-# 2) Destroy the AWS layers top-down. gitops first (needs the cluster alive to
-#    talk to ArgoCD), then cluster (EKS + node group + addon IAM + ACM), then
-#    network (VPC -- now free of ALB/node ENIs).
-for layer in gitops cluster network; do
+# 2) Make sure every load balancer of this cluster is really gone before the
+#    cluster destroy (the ACM cert is in use until then). Runs regardless of
+#    cluster reachability, so it also cleans orphans of a previous failed run.
+echo "== ensuring all load balancers of $CLUSTER are gone =="
+for try in $(seq 1 24); do
+  arns=$(cluster_lbs) || die "cannot list load balancers; stopping before terraform destroy"
+  [ -z "$arns" ] && { echo "   all gone."; break; }
+  [ "$try" = 24 ] && die "load balancers still present: $arns"
+  for arn in $arns; do
+    echo "   still present, force-deleting: $arn"
+    aws elbv2 delete-load-balancer --region "$REGION" --load-balancer-arn "$arn" || true # retried
+  done
+  sleep 10
+done
+
+# 3) Destroy gitops + cluster (needs the cluster alive for gitops, then removes
+#    EKS + node group + addon IAM + the now-free ACM cert).
+for layer in gitops cluster; do
   echo
   echo "==================== terraform destroy: $layer ===================="
   terraform -chdir="$ENVDIR/$layer" init    -input=false
   terraform -chdir="$ENVDIR/$layer" destroy -input=false -auto-approve
 done
 
+# 4) Delete the orphaned ALB security groups (LB-controller managed, not in TF).
+#    Only deletable now: while the cluster existed, the node SG referenced them.
+echo
+echo "== deleting orphaned load balancer security groups of $CLUSTER =="
+for try in $(seq 1 6); do
+  sgs=$(cluster_sgs) || die "cannot list security groups; stopping before the network destroy"
+  [ -z "$sgs" ] && { echo "   all gone."; break; }
+  [ "$try" = 6 ] && die "security groups still present: $sgs"
+  for sg in $sgs; do
+    aws ec2 delete-security-group --region "$REGION" --group-id "$sg" || true # retried
+  done
+  sleep 10
+done
+
+# 5) Destroy the network layer (VPC -- now free of ALB SGs/ENIs).
+echo
+echo "==================== terraform destroy: network ===================="
+terraform -chdir="$ENVDIR/network" init    -input=false
+terraform -chdir="$ENVDIR/network" destroy -input=false -auto-approve
+
 echo
 echo "==================== teardown complete ===================="
-echo "Bootstrap + ci kept. Rebuild any time with:  AWS_PROFILE=$AWS_PROFILE ./apply-all.sh"
+echo "Bootstrap + ci + SSM kept. Rebuild any time with:  AWS_PROFILE=$AWS_PROFILE ./apply-all.sh"
