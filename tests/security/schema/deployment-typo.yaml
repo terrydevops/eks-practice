@@ -1,0 +1,16 @@
+# expect: replicsa
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bad
+spec:
+  replicsa: 2
+  selector:
+    matchLabels: { app: bad }
+  template:
+    metadata:
+      labels: { app: bad }
+    spec:
+      containers:
+        - name: bad
+          image: docker.io/library/busybox:1.36

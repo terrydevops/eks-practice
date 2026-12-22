@@ -26,6 +26,7 @@ output "gitops_metadata" {
     aws_cluster_name = module.eks.cluster_name
     aws_region       = data.aws_region.current.name
     aws_account_id   = data.aws_caller_identity.current.account_id
+    aws_vpc_id       = var.vpc_id # consumed by the LB controller ApplicationSet
 
     # Karpenter (Pod Identity, so no role ARN annotation needed on the SA, but
     # the NodePool/values still need the node role name and interruption queue).

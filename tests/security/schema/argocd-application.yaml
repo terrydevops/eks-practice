@@ -1,0 +1,12 @@
+# expect: destination
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: bad
+  namespace: argocd
+spec:
+  project: platform
+  source:
+    repoURL: https://example.invalid/charts
+    chart: bad
+    targetRevision: 1.0.0

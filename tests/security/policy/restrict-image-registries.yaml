@@ -1,0 +1,14 @@
+# expect: restrict-image-registries
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad
+  namespace: bad-app
+  labels: { app.kubernetes.io/name: bad }
+spec:
+  containers:
+    - name: bad
+      image: registry.example.invalid/busybox:1.36
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { memory: 16Mi }

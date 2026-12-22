@@ -13,6 +13,7 @@ spec:
     metadata:
       labels:
         app: whoami
+        app.kubernetes.io/name: whoami # required by the require-labels policy
     spec:
       # Spread replicas across AZs and nodes so a single node/AZ failure can't take
       # out every replica (which would defeat the PDB). Soft (ScheduleAnyway) so a
@@ -44,7 +45,8 @@ spec:
         - name: whoami
           # Fully-qualified (docker.io/) so it passes the restrict-image-registries
           # policy; a bare Docker Hub short name has no registry prefix to match.
-          image: docker.io/traefik/whoami:v1.10.1
+          # Pinned by digest: a tag can be moved to different content.
+          image: docker.io/traefik/whoami:v1.10.1@sha256:6956a30c7d33f61bb7fdf1c14dcb3192fca4093cd5b91b5f9b38862862072fe9
           args: ["--port=8080"] # non-root cannot bind :80
           ports:
             - containerPort: 8080

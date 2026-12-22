@@ -1,0 +1,6 @@
+# expect: chart version not exact: podinfo 6.*
+spec:
+  source:
+    repoURL: https://example.invalid/charts
+    chart: podinfo
+    targetRevision: 6.*

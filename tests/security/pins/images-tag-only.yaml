@@ -1,0 +1,4 @@
+# expect: image not pinned by digest: docker.io/library/busybox:1.36
+spec:
+  containers:
+    - image: docker.io/library/busybox:1.36

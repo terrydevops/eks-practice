@@ -104,9 +104,9 @@ spec:
               alb.ingress.kubernetes.io/ssl-redirect: "443"
               # Defense-in-depth on top of Grafana's login: the ALB only accepts
               # connections from this source IP. NOTE: this is a dynamic egress IP
-              # (3.105.x = AWS Sydney) — update the CIDR if your public IP changes,
+              # (ADMIN_CIDR in local.env) — update the CIDR if your public IP changes,
               # or if you browse from a different network than this machine.
-              alb.ingress.kubernetes.io/inbound-cidrs: 3.105.138.255/32
+              alb.ingress.kubernetes.io/inbound-cidrs: __ADMIN_CIDR__
             hosts:
               - grafana.__BASE_DOMAIN__
             path: /

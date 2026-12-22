@@ -1,6 +1,7 @@
 #!/bin/sh
 # Block a commit if any real value from local.env reaches a staged blob
-# (e.g. the localvals filter was not configured), or if staged files contain CJK.
+# (e.g. the localvals filter was not configured), if staged files contain CJK, or if
+# gitleaks finds a secret in the staged changes.
 top="$(git rev-parse --show-toplevel)"
 files=$(git diff --cached --name-only --diff-filter=ACM)
 [ -z "$files" ] && exit 0
@@ -18,4 +19,5 @@ if [ -n "$bad" ]; then
   printf '✗ Commit blocked:%b\nRun scripts/setup-local.sh, then re-stage.\n' "$bad" >&2
   exit 1
 fi
-exit 0
+command -v gitleaks >/dev/null || { echo "Commit blocked: gitleaks not found (brew install gitleaks)" >&2; exit 1; }
+gitleaks git --staged --redact --no-banner --exit-code 1 "$top" || { echo "Commit blocked: see the gitleaks output above" >&2; exit 1; }
