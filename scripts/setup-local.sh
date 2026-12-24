@@ -4,7 +4,7 @@
 set -e
 cd "$(git rev-parse --show-toplevel)"
 [ -f local.env ] || { echo "local.env missing: cp local.env.example local.env and fill it in" >&2; exit 1; }
-chmod +x scripts/localvals.sh scripts/hooks/pre-commit
+chmod +x scripts/localvals.sh scripts/leakcheck.sh scripts/hooks/pre-commit scripts/hooks/pre-push
 git config filter.localvals.clean  'scripts/localvals.sh clean'
 git config filter.localvals.smudge 'scripts/localvals.sh smudge'
 git config filter.localvals.required true

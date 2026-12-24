@@ -1,23 +1,6 @@
 #!/bin/sh
-# Block a commit if any real value from local.env reaches a staged blob
-# (e.g. the localvals filter was not configured), if staged files contain CJK, or if
-# gitleaks finds a secret in the staged changes.
-top="$(git rev-parse --show-toplevel)"
-files=$(git diff --cached --name-only --diff-filter=ACM)
-[ -z "$files" ] && exit 0
-bad=""
-for f in $files; do
-  blob="$(git show ":$f" 2>/dev/null)"
-  if [ -f "$top/local.env" ]; then
-    for v in $(grep -vE '^\s*(#|$)' "$top/local.env" | cut -d= -f2-); do
-      printf '%s' "$blob" | grep -qF -- "$v" && bad="$bad\n  $f (real value from local.env)"
-    done
-  fi
-  printf '%s' "$blob" | perl -CSD -ne 'if (/\p{Han}/){exit 1}' || bad="$bad\n  $f (Chinese characters)"
-done
-if [ -n "$bad" ]; then
-  printf '✗ Commit blocked:%b\nRun scripts/setup-local.sh, then re-stage.\n' "$bad" >&2
-  exit 1
-fi
-command -v gitleaks >/dev/null || { echo "Commit blocked: gitleaks not found (brew install gitleaks)" >&2; exit 1; }
-gitleaks git --staged --redact --no-banner --exit-code 1 "$top" || { echo "Commit blocked: see the gitleaks output above" >&2; exit 1; }
+# Block a commit that would record a secret, a real value from local.env, or CJK text.
+top="$(git rev-parse --show-toplevel)"; cd "$top" || exit 1
+"$top/scripts/leakcheck.sh" staged || { echo "✗ Commit blocked." >&2; exit 1; }
+git diff --cached -U0 --no-color --no-ext-diff | perl -CSD -ne 'if (/^\+.*\p{Han}/) { exit 1 }' \
+  || { echo "✗ Commit blocked: Chinese characters in the staged changes" >&2; exit 1; }

@@ -32,3 +32,12 @@ JOURNEY.md
 
 # Real environment values (account IDs, repo, domain) — see local.env.example
 local.env
+
+# Credentials (also blocked by scripts/leakcheck.sh)
+*.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*kubeconfig*

@@ -1,0 +1,5 @@
+# Already public in the first commit and no longer in the files: a deleted VPC and an
+# old allow-list IP. Only for findings that are not credentials; rotate credentials.
+663d7aac7da5fc735568bba15717b2b302a8e621:v2/gitops/addons/aws-load-balancer-controller.yaml:aws-resource-id:26
+663d7aac7da5fc735568bba15717b2b302a8e621:v2/gitops/addons/argocd-ingress.yaml:public-ip-allowlist:26
+663d7aac7da5fc735568bba15717b2b302a8e621:v2/gitops/addons/kube-prometheus-stack.yaml:public-ip-allowlist:109
