@@ -1,0 +1,37 @@
+# gitleaks: the default rules (keys, tokens, private keys) plus values that are not
+# credentials but must not be in a PUBLIC repo. Used by the hooks and by CI.
+title = "eks-practice"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aws-account-id"
+description = "Real AWS account ID (use a placeholder, see local.env.example)"
+regex = '''(?:arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:|tfstate-|(?i:account[_-]?id)["']?\s*[:=]\s*["']?)(\d{12})\b'''
+secretGroup = 1
+[[rules.allowlists]]
+description = "Documentation account"
+regexes = ['''^123456789012$''']
+
+[[rules]]
+id = "aws-resource-id"
+description = "Real AWS resource ID (read it from Terraform outputs or bridge metadata)"
+regex = '''\b(?:vpc|subnet|sg|eni|igw|nat|rtb|eipalloc|vol|snap|ami|lt|i)-[0-9a-f]{17}\b'''
+
+[[rules]]
+id = "public-ip-allowlist"
+description = "Real public IP in a /32 (use __ADMIN_CIDR__)"
+regex = '''\b((?:\d{1,3}\.){3}\d{1,3})/32\b'''
+secretGroup = 1
+[[rules.allowlists]]
+description = "Private, link-local, loopback and documentation ranges"
+regexes = ['''^(?:0|10|127)\.''', '''^192\.168\.''', '''^172\.(?:1[6-9]|2\d|3[01])\.''', '''^169\.254\.''', '''^(?:192\.0\.2|198\.51\.100|203\.0\.113)\.''']
+
+[[rules]]
+id = "email-address"
+description = "Email address"
+regex = '''\b[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b'''
+[[rules.allowlists]]
+description = "Reserved domains, no-reply addresses and git@ SSH remotes"
+regexes = ['''@(?:[a-z0-9-]+\.)*example\.(?:com|org|net)$''', '''\.(?:invalid|example|test)$''', '''@users\.noreply\.github\.com$''', '''^git@''']
