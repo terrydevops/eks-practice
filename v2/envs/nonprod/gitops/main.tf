@@ -76,8 +76,14 @@ provider "kubernetes" {
 module "gitops" {
   source = "../../../modules/gitops-bootstrap"
 
-  environment     = "nonprod"
-  gitops_metadata = data.terraform_remote_state.cluster.outputs.gitops_metadata
+  environment = "nonprod"
+  # The last three are local values (local.env). ArgoCD reads this public repo, which
+  # only has placeholders for them, so the ApplicationSets take them from here.
+  gitops_metadata = merge(data.terraform_remote_state.cluster.outputs.gitops_metadata, {
+    base_domain  = "__BASE_DOMAIN__"
+    admin_cidr   = "__ADMIN_CIDR__"
+    dns_role_arn = "__DNS_ROLE_ARN__"
+  })
   addons = {
     enable_metrics_server         = "true"
     enable_ingress_nginx          = "true"

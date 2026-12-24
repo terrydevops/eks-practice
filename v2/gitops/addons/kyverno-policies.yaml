@@ -21,7 +21,7 @@ metadata:
 spec:
   project: platform
   source:
-    repoURL: __GIT_REPO_URL__
+    repoURL: https://github.com/terrydevops/eks-practice.git
     targetRevision: main
     path: v2/gitops/addons/kyverno-policies
   destination:

@@ -20,5 +20,5 @@ spec:
     staticConfig:
       static:
         {{- range .Values.services }}
-        - {{ .url }}
+        - {{ tpl .url $ }}
         {{- end }}

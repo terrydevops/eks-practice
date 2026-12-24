@@ -13,7 +13,9 @@ module "eks" {
   cluster_name    = var.cluster_name
   cluster_version = var.cluster_version
 
-  cluster_endpoint_public_access = true
+  # Public endpoint for the admin only; nodes use the private one (module default).
+  cluster_endpoint_public_access       = true
+  cluster_endpoint_public_access_cidrs = var.api_public_access_cidrs
 
   # Do NOT bind cluster-admin to whoever runs terraform (that flips the access
   # entry between the local role and the CI role, and could hand admin to the
@@ -54,10 +56,11 @@ module "eks" {
 
   # Base addons managed by EKS (not helm). Prefix delegation for pod density.
   cluster_addons = {
-    coredns                = {}
-    kube-proxy             = {}
-    eks-pod-identity-agent = {}
+    coredns                = { addon_version = lookup(var.addon_versions, "coredns", null) }
+    kube-proxy             = { addon_version = lookup(var.addon_versions, "kube-proxy", null) }
+    eks-pod-identity-agent = { addon_version = lookup(var.addon_versions, "eks-pod-identity-agent", null) }
     vpc-cni = {
+      addon_version  = lookup(var.addon_versions, "vpc-cni", null)
       before_compute = true
       configuration_values = jsonencode({
         env = {
@@ -72,6 +75,11 @@ module "eks" {
   # Small on-demand Bottlerocket bootstrap group; Karpenter handles burst.
   eks_managed_node_groups = {
     bootstrap = {
+      # Separate from cluster_version, so that an upgrade can go control plane ->
+      # addons -> nodes, one apply each.
+      cluster_version     = coalesce(var.node_version, var.cluster_version)
+      ami_release_version = var.node_ami_release_version
+
       ami_type       = "BOTTLEROCKET_x86_64"
       instance_types = ["t3.medium"]
       min_size       = 2
@@ -113,6 +121,10 @@ module "karpenter" {
 
   enable_pod_identity             = true
   create_pod_identity_association = true
+
+  # Fixed name: GitOps (karpenter-config/ec2nodeclass.yaml) refers to it.
+  node_iam_role_name            = "Karpenter-${var.cluster_name}"
+  node_iam_role_use_name_prefix = false
 
   # Let nodes pull ECR etc.
   node_iam_role_additional_policies = {
@@ -156,9 +168,10 @@ resource "aws_eks_pod_identity_association" "ebs_csi" {
 }
 
 resource "aws_eks_addon" "ebs_csi" {
-  cluster_name = module.eks.cluster_name
-  addon_name   = "aws-ebs-csi-driver"
-  tags         = var.tags
+  cluster_name  = module.eks.cluster_name
+  addon_name    = "aws-ebs-csi-driver"
+  addon_version = lookup(var.addon_versions, "aws-ebs-csi-driver", null)
+  tags          = var.tags
 
   # Driver needs the Pod Identity association to exist before it can assume the role.
   depends_on = [aws_eks_pod_identity_association.ebs_csi]

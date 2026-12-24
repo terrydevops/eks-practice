@@ -52,7 +52,7 @@ data:
           "datasource": { "type": "prometheus", "uid": "${datasource}" },
           "gridPos": { "h": 8, "w": 12, "x": 0, "y": 9 },
           "fieldConfig": { "defaults": { "unit": "s", "custom": { "lineWidth": 2, "fillOpacity": 10, "drawStyle": "line", "stacking": { "mode": "normal" } } }, "overrides": [] },
-          "targets": [ { "refId": "A", "expr": "probe_http_duration_seconds{job=\"whoami-public\", instance=\"https://whoami-staging.__BASE_DOMAIN__\"}", "legendFormat": "{{phase}}" } ]
+          "targets": [ { "refId": "A", "expr": "probe_http_duration_seconds{job=\"whoami-public\", instance=~\"https://whoami-staging[.].+\"}", "legendFormat": "{{phase}}" } ]
         },
         {
           "id": 4, "title": "HTTP status code  probe_http_status_code", "type": "timeseries",

@@ -9,7 +9,7 @@ metadata:
 spec:
   description: Platform addons (observability, ingress, karpenter, secrets, etc.)
   sourceRepos:
-    - __GIT_REPO_URL__
+    - https://github.com/terrydevops/eks-practice.git
     - https://*.github.io/* # upstream helm chart repos
     - oci://public.ecr.aws/* # karpenter + other ECR-public OCI charts
     - public.ecr.aws/*       # ArgoCD stores OCI repoURL without the oci:// prefix
@@ -34,7 +34,7 @@ metadata:
 spec:
   description: Business application workloads — scoped to their namespaces.
   sourceRepos:
-    - __GIT_REPO_URL__
+    - https://github.com/terrydevops/eks-practice.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "*-app" # apps land in <team>-app namespaces only

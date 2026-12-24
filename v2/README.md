@@ -22,7 +22,9 @@ gitops    (k8s/helm)  ── installs ArgoCD + writes GitOps    → PROTECTED br
                          Bridge metadata + root app-of-apps     (only cluster-touching layer)
 ```
 
-After the gitops layer, ArgoCD manages all addons + apps from `gitops/`.
+After the gitops layer, ArgoCD manages all addons + apps from `gitops/`. It reads the
+public GitHub repo without credentials; values that must stay out of git come from
+the cluster Secret annotations (see `gitops/addons/README.md`).
 
 ## Environments
 
@@ -90,7 +92,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs these on every pull request and
 | --- | --- |
 | `secrets` | credentials in the git history (gitleaks) |
 | `config` | HIGH/CRITICAL misconfiguration in Terraform, manifests, charts (Trivy) |
-| `manifests` | manifests that do not match their schema or break our Kyverno policies |
+| `manifests` | placeholders in what ArgoCD deploys, manifests that do not match their schema or break our Kyverno policies |
 | `pins` | images without a digest, actions without a SHA, floating chart versions, missing lock files, expired exceptions |
 | `terraform` | bad formatting, invalid config, providers that are not in the lock file |
 

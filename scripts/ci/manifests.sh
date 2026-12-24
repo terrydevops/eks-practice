@@ -10,6 +10,20 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 fail() { echo "FAIL: $*" >&2; exit 1; }
+echo "== no placeholders in what ArgoCD reads =="
+# ArgoCD reads git directly, without the localvals filter: a placeholder would be
+# deployed as is. Such values belong in the GitOps Bridge annotations instead
+# (envs/nonprod/gitops). flux/ is not deployed by ArgoCD.
+no_placeholders() {
+  local left
+  left=$(find "$1" -type f -not -name '*.md' -not -path '*/flux/*' -exec grep -nE '__[A-Z][A-Z_]+__' /dev/null {} + || true)
+  [ -z "$left" ] || { echo "$left"; return 1; }
+}
+no_placeholders v2/gitops || fail "placeholder in a manifest that ArgoCD deploys"
+mkdir "$tmp/ph"; echo "host: __BASE_DOMAIN__" >"$tmp/ph/a.yaml"
+if no_placeholders "$tmp/ph" >/dev/null; then fail "the placeholder check does not work"; fi
+echo "ok (and the negative test was rejected)"
+
 # Work on a copy with the placeholders filled in.
 cp -R v2 tests "$tmp/"
 sh scripts/ci/example-values.sh "$tmp/v2"

@@ -14,7 +14,7 @@ metadata:
 spec:
   project: platform
   source:
-    repoURL: __GIT_REPO_URL__
+    repoURL: https://github.com/terrydevops/eks-practice.git
     targetRevision: HEAD
     path: v2/gitops/addons/karpenter-config
   destination:

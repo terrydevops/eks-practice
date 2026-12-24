@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: __GIT_REPO_URL__
+    repoURL: https://github.com/terrydevops/eks-practice.git
     targetRevision: main
     # Root app-of-apps: this dir holds AppProjects + the addons/apps
     # ApplicationSets (which use a cluster generator + the bridge metadata).

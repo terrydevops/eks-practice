@@ -146,7 +146,16 @@ if [ "$cluster_exists" = yes ]; then
     || die "cannot create a kubeconfig for $CLUSTER"
 fi
 
-if [ "$cluster_exists" = yes ] && kubectl cluster-info >/dev/null 2>&1; then
+# The API endpoint only accepts ADMIN_CIDR. Never read "blocked" as "gone": skipping
+# the in-cluster cleanup would leak the Karpenter nodes.
+if [ "$cluster_exists" = yes ] && ! err=$(kubectl cluster-info 2>&1); then
+  die "cluster $CLUSTER exists but its API is not reachable: $err
+If your public IP changed: update ADMIN_CIDR in local.env, commit or stash your work
+and run scripts/setup-local.sh (it checks the files out again),
+terraform apply envs/nonprod/cluster, then re-run."
+fi
+
+if [ "$cluster_exists" = yes ]; then
   # Stop the controllers instead of patching each Application: the ApplicationSet
   # controller would restore syncPolicy.automated and selfHeal would then recreate
   # the Ingresses (and their ALBs) we are about to delete.
@@ -182,7 +191,7 @@ if [ "$cluster_exists" = yes ] && kubectl cluster-info >/dev/null 2>&1; then
   echo "== deleting Karpenter NodePools (drains any Karpenter nodes) =="
   kubectl delete nodepools.karpenter.sh --all --ignore-not-found --timeout=120s || true
 else
-  echo "== cluster $CLUSTER gone or not reachable; skipping in-cluster cleanup =="
+  echo "== cluster $CLUSTER is gone; skipping in-cluster cleanup =="
   echo "== checking for EBS volumes left by $CLUSTER =="
   require_no_volumes 1
 fi

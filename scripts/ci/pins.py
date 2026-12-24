@@ -25,9 +25,9 @@ import yaml
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
 MAX_DAYS = 90
-# This repo's URL: the placeholder as committed, the real one after checkout with
-# the localvals filter. Never write the real value here: scripts/ is not filtered.
-OWN_REPO = {"__GIT_REPO_URL__"}
+# This repo's URL. flux/ still has a placeholder: the real value after checkout with
+# the localvals filter. Never write that value here: scripts/ is not filtered.
+OWN_REPO = {"https://github.com/terrydevops/eks-practice.git", "__GIT_REPO_URL__"}
 if os.path.exists("local.env"):
     with open("local.env", encoding="utf-8") as env:
         OWN_REPO |= {ln.split("=", 1)[1].strip() for ln in env if ln.startswith("GIT_REPO_URL=")}
