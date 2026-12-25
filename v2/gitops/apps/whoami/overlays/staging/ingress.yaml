@@ -13,7 +13,7 @@ metadata:
 spec:
   ingressClassName: alb
   rules:
-    - host: whoami-staging.__BASE_DOMAIN__
+    - host: whoami-staging.example.com # replaced by the `apps` ApplicationSet
       http:
         paths:
           - path: /

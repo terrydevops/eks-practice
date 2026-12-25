@@ -1,0 +1,5 @@
+apiVersion: v2
+name: argocd-ingress
+description: ALB Ingress for the ArgoCD UI, limited to one source CIDR.
+type: application
+version: 0.1.0

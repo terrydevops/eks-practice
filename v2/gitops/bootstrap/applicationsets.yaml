@@ -20,6 +20,7 @@ metadata:
   namespace: argocd
 spec:
   goTemplate: true
+  goTemplateOptions: ["missingkey=error"] # fail loudly if an annotation is absent
   generators:
     - clusters: {} # selects registered clusters; metadata = bridge annotations
   template:
@@ -28,7 +29,7 @@ spec:
     spec:
       project: platform
       source:
-        repoURL: __GIT_REPO_URL__
+        repoURL: "{{.metadata.annotations.gitops_repo_url}}"
         targetRevision: main
         path: v2/gitops/addons
       destination:
@@ -50,21 +51,35 @@ spec:
     # Shared non-prod cluster hosts BOTH dev and staging. List only these two
     # overlays; each lands in its own namespace (below). prod is a separate
     # cluster -- overlays/prod is deployed by that cluster's own ArgoCD, not here.
-    - git:
-        repoURL: __GIT_REPO_URL__
-        revision: HEAD
-        directories:
-          - path: v2/gitops/apps/*/overlays/dev
-          - path: v2/gitops/apps/*/overlays/staging
+    # matrix = the cluster Secret (for the bridge annotations) x each overlay.
+    - matrix:
+        generators:
+          - clusters: {} # first: the git generator below uses its annotations
+          - git:
+              repoURL: "{{.metadata.annotations.gitops_repo_url}}"
+              revision: HEAD
+              directories:
+                - path: v2/gitops/apps/*/overlays/dev
+                - path: v2/gitops/apps/*/overlays/staging
   template:
     metadata:
       name: "{{index .path.segments 3}}-{{.path.basename}}" # <app>-<env>
     spec:
       project: apps
       source:
-        repoURL: __GIT_REPO_URL__
+        repoURL: "{{.metadata.annotations.gitops_repo_url}}"
         targetRevision: HEAD
         path: "{{.path.path}}"
+        # The real domain is not in git: set each Ingress host to
+        # <app>-<env>.<base_domain>. Assumes one rule per Ingress.
+        kustomize:
+          patches:
+            - target:
+                kind: Ingress
+              patch: |-
+                - op: replace
+                  path: /spec/rules/0/host
+                  value: "{{index .path.segments 3}}-{{.path.basename}}.{{.metadata.annotations.base_domain}}"
       destination:
         server: https://kubernetes.default.svc # this shared non-prod cluster
         namespace: "{{index .path.segments 3}}-{{.path.basename}}-app" # <app>-<env>-app

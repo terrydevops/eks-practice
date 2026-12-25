@@ -54,6 +54,8 @@ module "cluster" {
   vpc_id             = data.terraform_remote_state.network.outputs.vpc_id
   private_subnet_ids = data.terraform_remote_state.network.outputs.private_subnet_ids
   tags               = local.tags
+
+  api_public_access_cidrs = ["203.0.113.10/32"] # TODO: example address, set the real admin CIDR
   # prod hardening to add here: private API endpoint, larger node group, etc.
 }
 

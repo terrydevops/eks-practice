@@ -16,7 +16,10 @@ probe:
   module: http_2xx
   proberURL: blackbox-exporter:9115
 
-# One entry per probed URL. `availability` is required; `latency` is optional —
+# Domain of the probed services. Set per cluster by the service-slo ApplicationSet.
+baseDomain: example.com
+
+# One entry per probed URL (`url` is a template). `availability` is required; `latency` is optional —
 # omit it and no latency SLO/recording-rule is generated for that service.
 #
 # latency.threshold is in seconds: probe_duration_seconds under it counts as
@@ -25,7 +28,7 @@ probe:
 # latency SLO out of it).
 services:
   - name: whoami-staging
-    url: https://whoami-staging.__BASE_DOMAIN__
+    url: https://whoami-staging.{{ .Values.baseDomain }}
     availability:
       target: "99.5"
       window: 1w
@@ -34,7 +37,7 @@ services:
       window: 1w
       threshold: 0.5
   - name: whoami-dev
-    url: https://whoami-dev.__BASE_DOMAIN__
+    url: https://whoami-dev.{{ .Values.baseDomain }}
     availability:
       target: "99"
       window: 1w

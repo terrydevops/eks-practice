@@ -23,7 +23,7 @@ spec:
       rules:
         # 1 when the last probe was faster than the threshold, else 0.
         - record: probe_latency_ok
-          expr: probe_duration_seconds{job="{{ $.Values.probe.jobName }}", instance="{{ .url }}"} < bool {{ .latency.threshold }}
+          expr: probe_duration_seconds{job="{{ $.Values.probe.jobName }}", instance="{{ tpl .url $ }}"} < bool {{ .latency.threshold }}
 ---
 apiVersion: pyrra.dev/v1alpha1
 kind: ServiceLevelObjective
@@ -41,6 +41,6 @@ spec:
   description: {{ .name }} responds within {{ .latency.threshold }}s (blackbox probe_duration_seconds)
   indicator:
     bool_gauge:
-      metric: probe_latency_ok{job="{{ $.Values.probe.jobName }}", instance="{{ .url }}"}
+      metric: probe_latency_ok{job="{{ $.Values.probe.jobName }}", instance="{{ tpl .url $ }}"}
 {{- end }}
 {{- end }}

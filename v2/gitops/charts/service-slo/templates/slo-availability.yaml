@@ -25,5 +25,5 @@ spec:
   description: {{ .name }} end-to-end availability (blackbox probe_success)
   indicator:
     bool_gauge:
-      metric: probe_success{job="{{ $.Values.probe.jobName }}", instance="{{ .url }}"}
+      metric: probe_success{job="{{ $.Values.probe.jobName }}", instance="{{ tpl .url $ }}"}
 {{- end }}

@@ -3,8 +3,9 @@
 # Standards baseline; Kyverno adds the fine-grained rules PSA cannot express
 # (require requests/limits, disallow :latest, require labels, registry allowlist).
 # Custom policies live in kyverno-policies/ and start in Audit, so nothing is
-# blocked at admission. Pinned to a single replica per controller -- this is a
-# small non-prod cluster.
+# blocked at admission. The admission controller runs 3 replicas (+ the chart's PDB):
+# its webhook fails closed, so with one replica a node drain could block every pod
+# creation it covers. The other controllers are not in the request path: 1 replica.
 ###
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -30,7 +31,7 @@ spec:
     helm:
       releaseName: kyverno
       valuesObject:
-        admissionController: { replicas: 1 }
+        admissionController: { replicas: 3 }
         backgroundController: { replicas: 1 }
         cleanupController: { replicas: 1 }
         reportsController: { replicas: 1 }

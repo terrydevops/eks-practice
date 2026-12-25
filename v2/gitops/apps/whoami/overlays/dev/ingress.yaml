@@ -1,8 +1,10 @@
 ###
 # Public ALB for whoami (dev). The LB controller builds an internet-facing ALB,
-# auto-discovers the *.__BASE_DOMAIN__ ACM cert by host for the HTTPS listener, and
-# external-dns creates whoami-dev.__BASE_DOMAIN__ -> ALB. target-type ip = ALB hits
+# auto-discovers the *.<base_domain> ACM cert by host for the HTTPS listener, and
+# external-dns creates whoami-dev.<base_domain> -> ALB. target-type ip = ALB hits
 # pod IPs directly (so the NetworkPolicy must allow the public-subnet CIDRs).
+# The host below is an example: the `apps` ApplicationSet replaces it with
+# <app>-<env>.<base_domain>, because the real domain stays out of this public repo.
 ###
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -16,7 +18,7 @@ metadata:
 spec:
   ingressClassName: alb
   rules:
-    - host: whoami-dev.__BASE_DOMAIN__
+    - host: whoami-dev.example.com
       http:
         paths:
           - path: /

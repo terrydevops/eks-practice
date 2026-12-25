@@ -64,8 +64,31 @@ data "terraform_remote_state" "network" {
 module "cluster" {
   source = "../../../modules/cluster"
 
-  cluster_name       = local.cluster_name
-  cluster_version    = "1.34"
+  cluster_name = local.cluster_name
+
+  # Upgrade in this order, one apply each: cluster_version, addon_versions, then
+  # node_version (+ the AMI). Defaults for a Kubernetes version:
+  #   aws eks describe-addon-versions --kubernetes-version 1.35 --addon-name coredns \
+  #     --query 'addons[0].addonVersions[?compatibilities[0].defaultVersion].addonVersion'
+  #   aws ssm get-parameter --query Parameter.Value \
+  #     --name /aws/service/bottlerocket/aws-k8s-1.35/x86_64/latest/image_version
+  cluster_version = "1.34"
+  addon_versions = {
+    coredns                = "v1.12.4-eksbuild.89"
+    kube-proxy             = "v1.34.6-eksbuild.75"
+    vpc-cni                = "v1.23.3-eksbuild.2"
+    eks-pod-identity-agent = "v1.4.1-eksbuild.3"
+    aws-ebs-csi-driver     = "v1.70.0-eksbuild.1"
+  }
+  node_version = "1.34"
+  # Keep in step with gitops/addons/karpenter-config/ec2nodeclass.yaml.
+  node_ami_release_version = "1.72.0-69243314"
+
+  # If your public IP changes: update ADMIN_CIDR in local.env, commit or stash your
+  # work, re-run scripts/setup-local.sh (it checks the files out again), then apply
+  # this layer and the gitops layer.
+  api_public_access_cidrs = ["__ADMIN_CIDR__"]
+
   vpc_id             = data.terraform_remote_state.network.outputs.vpc_id
   private_subnet_ids = data.terraform_remote_state.network.outputs.private_subnet_ids
   tags               = local.tags

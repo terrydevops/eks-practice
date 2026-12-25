@@ -4,11 +4,11 @@
 misconfigurations:
   - id: AWS-0040
     paths: ["terraform-aws-modules/eks/aws/main.tf"]
-    statement: Public API endpoint is needed by the shared CI runners (gitops layer) and the admin laptop. Access still requires IAM and an EKS access entry.
+    statement: Public API endpoint is needed by the admin laptop, and limited to its address (api_public_access_cidrs). Access still requires IAM and an EKS access entry.
     expired_at: 2027-03-20
   - id: AWS-0041
     paths: ["terraform-aws-modules/eks/aws/main.tf"]
-    statement: Shared runners have no fixed source IPs to allow-list. Revisit with a self-hosted runner in the VPC, and before prod is built.
+    statement: The rule reports any public CIDR. The endpoint is limited to the admin address (api_public_access_cidrs; the module variable rejects 0.0.0.0/0).
     expired_at: 2027-03-20
   - id: AWS-0104
     paths: ["terraform-aws-modules/eks/aws/node_groups.tf"]

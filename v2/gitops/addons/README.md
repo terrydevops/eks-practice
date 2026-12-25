@@ -24,13 +24,26 @@ Planned addons (migrated off the v1 Terraform helm provider):
 
 Skeleton: wiring is in place; per-addon Application files are added incrementally.
 
+## Values that stay out of git
+
+ArgoCD reads this public repo as committed, so a manifest here must not contain a
+`__PLACEHOLDER__` (CI checks this) or a real value. The base domain, the admin CIDR
+and the DNS role ARN go from `local.env` through Terraform (`envs/nonprod/gitops`)
+to annotations on the ArgoCD cluster Secret, and the ApplicationSets read them as
+`{{.metadata.annotations.base_domain}}`, `admin_cidr` and `dns_role_arn`.
+
+The repo URL (`GIT_REPO_URL`) goes the same way, as `gitops_repo_url`, so an addon
+that deploys a path of this repo is an ApplicationSet. AppProjects cannot read
+annotations: Terraform creates them (`modules/gitops-bootstrap/projects/`), so a
+change there needs a `terraform apply` of the gitops layer, not only a merge.
+
 ## Observability, SLO & chaos
 
 Deployed and wired together (all ArgoCD-managed, no Terraform helm):
 
 | Addon / file | What it does |
 | --- | --- |
-| `kube-prometheus-stack.yaml` | Prometheus (gp3 PVC, 15d retention) + Grafana + Alertmanager (Slack receiver, webhook from SSM via ESO) |
+| `kube-prometheus-stack.yaml` | Prometheus (gp3 PVC, 15d retention) + Grafana + Alertmanager (no receiver yet) |
 | `blackbox-exporter.yaml` | synthetic HTTP prober — the external "user's-eye" SLI source |
 | `pyrra.yaml` | SLO manager + UI; watches `ServiceLevelObjective` CRs and generates multi-window burn-rate rules (Google SRE style) |
 | `service-slo.yaml` → `../charts/service-slo` | reusable chart: one Probe + per-service availability/latency SLOs (whoami staging + dev). Replaces the old hand-written `whoami-probe.yaml` / `whoami-slo.yaml` |
@@ -47,9 +60,8 @@ node runtime's chaos-daemon socket in `chaos-mesh.yaml`. Flip
 `chaos-mesh.yaml` `dashboard.securityMode: true` before any non-practice use.
 
 **Known limits (honest):** single-node Prometheus with 15d retention — a real
-28-day SLO still needs long-term storage (Thanos/Mimir). The Slack webhook SSM
-parameter (`/eks-practice/alertmanager/slack-webhook`) must be populated for
-alerts to actually deliver.
+28-day SLO still needs long-term storage (Thanos/Mimir). Alertmanager has no
+receiver, so alerts show in the UI but page nobody.
 
 ## Pod Security Admission (PSA)
 

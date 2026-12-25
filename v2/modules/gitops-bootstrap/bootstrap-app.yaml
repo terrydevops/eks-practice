@@ -6,9 +6,9 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: __GIT_REPO_URL__
+    repoURL: ${gitops_repo_url}
     targetRevision: main
-    # Root app-of-apps: this dir holds AppProjects + the addons/apps
+    # Root app-of-apps: this dir holds the addons/apps
     # ApplicationSets (which use a cluster generator + the bridge metadata).
     path: v2/gitops/bootstrap
   destination:
