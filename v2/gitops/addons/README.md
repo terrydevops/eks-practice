@@ -32,6 +32,11 @@ and the DNS role ARN go from `local.env` through Terraform (`envs/nonprod/gitops
 to annotations on the ArgoCD cluster Secret, and the ApplicationSets read them as
 `{{.metadata.annotations.base_domain}}`, `admin_cidr` and `dns_role_arn`.
 
+The repo URL (`GIT_REPO_URL`) goes the same way, as `gitops_repo_url`, so an addon
+that deploys a path of this repo is an ApplicationSet. AppProjects cannot read
+annotations: Terraform creates them (`modules/gitops-bootstrap/projects/`), so a
+change there needs a `terraform apply` of the gitops layer, not only a merge.
+
 ## Observability, SLO & chaos
 
 Deployed and wired together (all ArgoCD-managed, no Terraform helm):

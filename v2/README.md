@@ -42,12 +42,12 @@ v2/
 ├── modules/
 │   ├── network/            # terraform-aws-modules/vpc wrapper + EKS/Karpenter tags
 │   ├── cluster/            # terraform-aws-modules/eks + karpenter + gitops_metadata output
-│   └── gitops-bootstrap/   # gitops-bridge: ArgoCD + cluster-secret metadata + root app
+│   └── gitops-bootstrap/   # gitops-bridge: ArgoCD + cluster-secret metadata + AppProjects + root app
 ├── envs/
 │   ├── nonprod/{network,cluster,gitops}/   # SHARED cluster eks-practice-nonprod (dev + staging)
 │   └── prod/{network,cluster,gitops}/      # separate cluster + account   [TODO]
 └── gitops/                 # ArgoCD-watched (the k8s side)
-    ├── bootstrap/          # AppProjects (platform/apps) + addons & apps ApplicationSets
+    ├── bootstrap/          # addons & apps ApplicationSets
     ├── addons/             # platform addons (templated from bridge metadata)
     └── apps/whoami/        # business app: base + overlays/{dev,staging,prod}
 ```

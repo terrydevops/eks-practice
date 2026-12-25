@@ -9,24 +9,34 @@
 #
 # The Chaos Mesh CRDs are installed by the chaos-mesh addon; SkipDryRunOnMissing-
 # Resource guards the first sync if that hasn't reconciled yet.
+#
+# An ApplicationSet only to read the repo URL from the GitOps Bridge annotations.
 ###
 apiVersion: argoproj.io/v1alpha1
-kind: Application
+kind: ApplicationSet
 metadata:
   name: chaos-experiments
   namespace: argocd
 spec:
-  project: platform
-  source:
-    repoURL: https://github.com/terrydevops/eks-practice.git
-    targetRevision: main
-    path: v2/gitops/chaos-experiments
-    directory:
-      exclude: README.md
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: chaos-mesh
-  syncPolicy:
-    # No `automated:` — manual sync only. selfHeal/prune intentionally omitted.
-    syncOptions:
-      - SkipDryRunOnMissingResource=true
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"] # fail loudly if an annotation is absent
+  generators:
+    - clusters: {} # same generator as the addons ApplicationSet
+  template:
+    metadata:
+      name: chaos-experiments
+    spec:
+      project: platform
+      source:
+        repoURL: "{{.metadata.annotations.gitops_repo_url}}"
+        targetRevision: main
+        path: v2/gitops/chaos-experiments
+        directory:
+          exclude: README.md
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: chaos-mesh
+      syncPolicy:
+        # No `automated:` — manual sync only. selfHeal/prune intentionally omitted.
+        syncOptions:
+          - SkipDryRunOnMissingResource=true

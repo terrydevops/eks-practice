@@ -20,6 +20,7 @@ metadata:
   namespace: argocd
 spec:
   goTemplate: true
+  goTemplateOptions: ["missingkey=error"] # fail loudly if an annotation is absent
   generators:
     - clusters: {} # selects registered clusters; metadata = bridge annotations
   template:
@@ -28,7 +29,7 @@ spec:
     spec:
       project: platform
       source:
-        repoURL: https://github.com/terrydevops/eks-practice.git
+        repoURL: "{{.metadata.annotations.gitops_repo_url}}"
         targetRevision: main
         path: v2/gitops/addons
       destination:
@@ -50,23 +51,23 @@ spec:
     # Shared non-prod cluster hosts BOTH dev and staging. List only these two
     # overlays; each lands in its own namespace (below). prod is a separate
     # cluster -- overlays/prod is deployed by that cluster's own ArgoCD, not here.
-    # matrix = each overlay x the cluster Secret, for the bridge annotations.
+    # matrix = the cluster Secret (for the bridge annotations) x each overlay.
     - matrix:
         generators:
+          - clusters: {} # first: the git generator below uses its annotations
           - git:
-              repoURL: https://github.com/terrydevops/eks-practice.git
+              repoURL: "{{.metadata.annotations.gitops_repo_url}}"
               revision: HEAD
               directories:
                 - path: v2/gitops/apps/*/overlays/dev
                 - path: v2/gitops/apps/*/overlays/staging
-          - clusters: {}
   template:
     metadata:
       name: "{{index .path.segments 3}}-{{.path.basename}}" # <app>-<env>
     spec:
       project: apps
       source:
-        repoURL: https://github.com/terrydevops/eks-practice.git
+        repoURL: "{{.metadata.annotations.gitops_repo_url}}"
         targetRevision: HEAD
         path: "{{.path.path}}"
         # The real domain is not in git: set each Ingress host to

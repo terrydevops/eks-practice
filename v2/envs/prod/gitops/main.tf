@@ -82,6 +82,7 @@ provider "kubernetes" {
 module "gitops" {
   source          = "../../../modules/gitops-bootstrap"
   environment     = "prod"
+  gitops_repo_url = "__GIT_REPO_URL__"
   gitops_metadata = data.terraform_remote_state.cluster.outputs.gitops_metadata
   addons = {
     enable_metrics_server         = "true"

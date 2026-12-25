@@ -65,6 +65,8 @@ done
 echo "== schemas (kubernetes $K8S_VERSION + CRDs) =="
 find v2/gitops -name '*.yaml' -not -path 'v2/gitops/charts/*' -not -path 'v2/gitops/apps/*' \
   -not -path 'v2/gitops/flux/apps/*' >"$tmp/static"
+# AppProjects + root app, created by Terraform (templatefile).
+find v2/modules/gitops-bootstrap -name '*.yaml' >>"$tmp/static"
 [ -s "$tmp/static" ] || fail "no manifests found"
 mapfile -t static <"$tmp/static"
 conform "${static[@]}" "$tmp"/out/*.yaml "$tmp"/apps/*.yaml

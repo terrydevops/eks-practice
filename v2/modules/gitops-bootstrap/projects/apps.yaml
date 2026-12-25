@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+spec:
+  description: Business application workloads — scoped to their namespaces.
+  sourceRepos:
+    - ${gitops_repo_url}
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*-app" # apps land in <team>-app namespaces only
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace # apps may create their own namespace, nothing else cluster-scoped
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
